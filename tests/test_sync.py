@@ -22,6 +22,7 @@ from app.models.conta import Conta
 from app.models.pluggy import CredencialPluggy, ItemPluggy
 from app.models.transacao import Transacao, TransacaoPagamento
 from app.models.usuario import Usuario
+from app.pluggy.client import PluggyError
 from app.repositories.assinatura import AssinaturaRepository
 from app.repositories.transacao import TransacaoRepository
 from app.services import sync as sync_mod
@@ -251,6 +252,12 @@ class FakePluggy:
     def transacoes(self, account_id, *, desde=None):
         return TX_BANK if account_id == BANK_ID else TX_CREDIT
 
+    def transacoes_criadas(self, account_id, desde):
+        return []
+
+    def transacoes_ids(self, account_id, ids):
+        return [t for t in self.transacoes(account_id) if t["id"] in ids]
+
     def investimentos(self, item_id):
         return INVESTMENTS
 
@@ -381,6 +388,122 @@ def test_resync_preserva_campos_do_usuario(db, usuario, conexao):
     assert salario.observacoes == "Já descontado o adiantamento."
     assert salario.description == "SALARIO EMPRESA XYZ LTDA"  # a do Pluggy segue atualizando
     assert salario.categoria_pluggy_id == "01010000"  # sugestão do Pluggy segue atualizando
+
+
+def test_pendente_substituida_e_restaurada_sem_perder_escolha(db, usuario, conexao, monkeypatch):
+    antiga = {
+        "id": "salario-pendente",
+        "description": "SALARIO",
+        "amount": 9000,
+        "currencyCode": "BRL",
+        "date": "2026-12-29T03:00:00Z",
+        "type": "CREDIT",
+        "status": "PENDING",
+    }
+    nova = {**antiga, "id": "salario-lancado", "status": "POSTED", "date": "2026-06-01T03:00:00Z"}
+
+    class Cenario(FakePluggy):
+        fase = 0
+
+        def transacoes(self, account_id, *, desde=None):
+            if account_id != BANK_ID:
+                return TX_CREDIT
+            return [*TX_BANK, antiga] if self.fase == 0 else TX_BANK
+
+        def transacoes_criadas(self, account_id, desde):
+            return [nova] if account_id == BANK_ID and self.fase == 1 else []
+
+        def transacoes_ids(self, account_id, ids):
+            if "salario-pendente" in ids:
+                return [antiga] if self.fase == 0 else []
+            return super().transacoes_ids(account_id, ids)
+
+    fonte = Cenario()
+    monkeypatch.setattr(sync_mod, "PluggyClient", lambda *a, **k: fonte)
+    sincronizar_usuario(db, usuario.id)
+    repo = TransacaoRepository(db, usuario.id)
+    pendente = repo.get_by_pluggy_id("salario-pendente")
+    repo.update(pendente, ignorada_usuario=True, descricao_usuario="Meu salário")
+
+    fonte.fase = 1
+    sincronizar_usuario(db, usuario.id, forcar=True)
+    db.refresh(pendente)
+    assert pendente.ausente_na_pluggy is True
+    assert pendente.ignorada_usuario is True
+    assert pendente.descricao_usuario == "Meu salário"
+    assert repo.get_by_pluggy_id("salario-lancado").status == "POSTED"
+    assert repo.listar_filtrado()[1] == 5  # 4 originais + novo; pendente fora da lista
+    repo.update(pendente, ignorada_usuario=False)
+    assert repo.listar_filtrado()[1] == 5  # a ausência na origem basta para ocultar
+    assert repo.listar_filtrado(exibicao="excluidas")[1] == 1
+    repo.update(pendente, ignorada_usuario=True)
+    sincronizar_usuario(db, usuario.id, forcar=True)
+    assert repo.listar_filtrado()[1] == 5
+
+    fonte.fase = 0
+    sincronizar_usuario(db, usuario.id, forcar=True)
+    db.refresh(pendente)
+    assert pendente.ausente_na_pluggy is False
+    assert pendente.ignorada_usuario is True
+
+
+def test_mesmo_id_pendente_vira_lancado_sem_duplicar(db, usuario, conexao, monkeypatch):
+    pendente = {
+        "id": "salario-mesmo-id",
+        "amount": 9000,
+        "currencyCode": "BRL",
+        "date": "2026-12-29T03:00:00Z",
+        "type": "CREDIT",
+        "status": "PENDING",
+    }
+
+    class Cenario(FakePluggy):
+        fase = 0
+
+        def transacoes(self, account_id, *, desde=None):
+            return [pendente] if account_id == BANK_ID and self.fase == 0 else []
+
+        def transacoes_ids(self, account_id, ids):
+            return [{**pendente, "status": "POSTED"}] if "salario-mesmo-id" in ids else []
+
+    fonte = Cenario()
+    monkeypatch.setattr(sync_mod, "PluggyClient", lambda *a, **k: fonte)
+    sincronizar_usuario(db, usuario.id)
+    fonte.fase = 1
+    sincronizar_usuario(db, usuario.id, forcar=True)
+    transacoes = list(db.scalars(select(Transacao)).all())
+    assert len(transacoes) == 1
+    assert transacoes[0].status == "POSTED"
+    assert transacoes[0].ausente_na_pluggy is False
+
+
+def test_falha_ao_revalidar_nao_oculta_pendente(db, usuario, conexao, monkeypatch):
+    pendente = {
+        "id": "salario-pendente",
+        "amount": 9000,
+        "currencyCode": "BRL",
+        "date": "2026-12-29T03:00:00Z",
+        "type": "CREDIT",
+        "status": "PENDING",
+    }
+
+    class Cenario(FakePluggy):
+        fase = 0
+
+        def transacoes(self, account_id, *, desde=None):
+            return [pendente] if account_id == BANK_ID and self.fase == 0 else []
+
+        def transacoes_ids(self, account_id, ids):
+            raise PluggyError("GET /v2/transactions → HTTP 503")
+
+    fonte = Cenario()
+    monkeypatch.setattr(sync_mod, "PluggyClient", lambda *a, **k: fonte)
+    sincronizar_usuario(db, usuario.id)
+    fonte.fase = 1
+    with pytest.raises(PluggyError):
+        sincronizar_usuario(db, usuario.id, forcar=True)
+    antiga = TransacaoRepository(db, usuario.id).get_by_pluggy_id("salario-pendente")
+    assert antiga.ausente_na_pluggy is False
 
 
 def test_sync_vincula_assinatura_por_alias(db, usuario, conexao):

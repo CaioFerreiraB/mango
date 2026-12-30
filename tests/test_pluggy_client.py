@@ -5,11 +5,12 @@ O cursor tem de preservar `/v2/transactions`; se cair na raiz, o Pluggy responde
 sync inteiro quebra (só dispara com >1 página de transações).
 """
 
-from datetime import date
+from datetime import UTC, date, datetime
 
 import httpx
+import pytest
 
-from app.pluggy.client import PluggyClient
+from app.pluggy.client import PluggyClient, PluggyError
 
 
 def _client(handler) -> PluggyClient:
@@ -52,3 +53,37 @@ def test_transacoes_janela_usa_dateFrom_nao_from():
 
     assert params_vistos.get("dateFrom") == "2026-06-10"
     assert "from" not in params_vistos  # o param que dava 400
+
+
+def test_consultas_por_criacao_e_ids_nao_usam_dateFrom():
+    consultas = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        consultas.append(dict(request.url.params))
+        return httpx.Response(200, json={"results": [], "next": None})
+
+    with _client(handler) as c:
+        c.transacoes_criadas("acc-1", datetime(2026, 6, 10, tzinfo=UTC))
+        c.transacoes_ids("acc-1", ["a", "b"])
+
+    assert consultas == [
+        {"accountId": "acc-1", "createdAtFrom": "2026-06-10T00:00:00.000Z"},
+        {"accountId": "acc-1", "ids": "a,b"},
+    ]
+
+
+def test_resposta_sem_next_nao_pode_provar_ausencia():
+    with _client(lambda _: httpx.Response(200, json={"results": []})) as c:
+        with pytest.raises(PluggyError, match="paginação incompleta"):
+            c.transacoes_ids("acc-1", ["a"])
+
+
+def test_cursor_nao_pode_sair_da_api():
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200, json={"results": [], "next": "https://outro.test/v2/transactions"}
+        )
+
+    with _client(handler) as c:
+        with pytest.raises(PluggyError, match="cursor fora da API"):
+            c.transacoes("acc-1")

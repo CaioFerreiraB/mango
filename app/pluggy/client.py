@@ -13,8 +13,8 @@ Segurança (S1/§5.5):
 from __future__ import annotations
 
 import time
-from datetime import date
-from urllib.parse import urljoin
+from datetime import UTC, date, datetime
+from urllib.parse import urljoin, urlparse
 
 import httpx
 
@@ -126,6 +126,20 @@ class PluggyClient:
             params["dateFrom"] = desde.isoformat()
         return self._cursor("/v2/transactions", params)
 
+    def transacoes_criadas(self, account_id: str, desde: datetime) -> list[dict]:
+        """Novas na Pluggy, inclusive se a data bancária for retroativa."""
+        if desde.tzinfo is None:
+            raise ValueError("createdAtFrom exige data com fuso")
+        instante = desde.astimezone(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        return self._cursor(
+            "/v2/transactions", {"accountId": account_id, "createdAtFrom": instante}
+        )
+
+    def transacoes_ids(self, account_id: str, ids: list[str]) -> list[dict]:
+        if not ids or len(ids) > 500:
+            raise ValueError("ids deve ter entre 1 e 500 itens")
+        return self._cursor("/v2/transactions", {"accountId": account_id, "ids": ",".join(ids)})
+
     def investimentos(self, item_id: str) -> list[dict]:
         """`GET /investments` (page-based) — valores já calculados pelo Pluggy (§4.9, #5)."""
         return self._paginar("/investments", {"itemId": item_id})
@@ -159,13 +173,24 @@ class PluggyClient:
         prox_params: dict | None = params
         for _ in range(_MAX_PAGINAS):
             body = self._request("GET", prox_path, params=prox_params)
-            results.extend(body.get("results", []))
-            nxt = body.get("next")
+            if not isinstance(body.get("results"), list) or "next" not in body:
+                raise PluggyError(f"GET {path}: paginação incompleta")
+            results.extend(body["results"])
+            nxt = body["next"]
             if not nxt:
                 break
             # `next` do /v2/transactions é relativo e só-query (?accountId=…&after=…), sem o
             # path. urljoin resolve contra `path` p/ preservar /v2/transactions (senão bate na
             # raiz → 403). Também aceita `next` como URL absoluta ou path-relativo.
             prox_path = urljoin(path, nxt)
+            destino = urlparse(prox_path)
+            origem = urlparse(self._base_url)
+            if destino.netloc and (destino.scheme, destino.netloc) != (
+                origem.scheme,
+                origem.netloc,
+            ):
+                raise PluggyError(f"GET {path}: cursor fora da API")
             prox_params = None
+        else:
+            raise PluggyError(f"GET {path}: limite de páginas excedido")
         return results

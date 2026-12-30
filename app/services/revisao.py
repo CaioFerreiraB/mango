@@ -15,6 +15,7 @@ from sqlalchemy import ColumnElement, and_
 
 from app.models.transacao import Transacao
 from app.services.periodo import limites_sp
+from app.services.transacao_visibilidade import ativa
 
 
 def corte_revisao(revisao_desde: date | None) -> datetime | None:
@@ -24,7 +25,7 @@ def corte_revisao(revisao_desde: date | None) -> datetime | None:
 
 def expr_pendente_revisao(corte: datetime | None) -> ColumnElement[bool]:
     """Predicado SQL de "está na fila de revisão": não revisada e a partir do corte."""
-    pendente = Transacao.revisada.is_(False)
+    pendente = and_(Transacao.revisada.is_(False), ativa())
     if corte is None:
         return pendente
     return and_(pendente, Transacao.date >= corte)

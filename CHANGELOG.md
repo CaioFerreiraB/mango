@@ -10,6 +10,19 @@ ainda está se assentando. Cada versão publicada tem uma imagem correspondente 
 
 ## [Não publicado]
 
+### Adicionado
+
+- Transações importadas podem ser ignoradas e restauradas pelo detalhe, API e MCP; a lista permite
+  consultar as excluídas. A escolha persiste nas próximas sincronizações.
+
+### Corrigido
+
+- Lançamentos `PENDING` de contas bancárias deixam de contar como receita ou despesa realizada.
+  Quando um pendente desaparece da Pluggy após consulta completa, ele sai da lista padrão sem
+  perder o histórico local. Receitas lançadas permanecem visíveis e contadas uma única vez.
+- A sincronização consulta pendentes por ID e busca lançamentos criados recentemente mesmo com
+  data retroativa, evitando que a janela incremental mantenha pendências antigas ou perca créditos.
+
 ## [0.12.0] — 2026-11-26
 
 ### Adicionado

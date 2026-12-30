@@ -765,6 +765,8 @@ def proventos_sugeridos(
     tx = TransacaoRepository(db, usuario_id).get(transacao_id)
     if tx is None:
         raise NotFoundError("transação não encontrada")
+    if tx.ignorada_usuario or tx.ausente_na_pluggy:
+        return []
     alvo = _dia_sp(tx.date)
     if alvo is None:
         return []

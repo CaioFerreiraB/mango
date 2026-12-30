@@ -28,6 +28,7 @@ from app.models.categoria import CATEGORIA_PAGAMENTO_FATURA, PREFIXO_MESMA_TITUL
 from app.models.conta import Conta
 from app.models.transacao import Transacao, TransacaoPagamento
 from app.repositories.transacao import TransacaoRepository
+from app.services.transacao_visibilidade import ativa, realizada
 
 
 def aplicar_regras_transferencia(
@@ -44,7 +45,7 @@ def aplicar_regras_transferencia(
 def _carregar(db: Session, usuario_id: int, desde: date | None) -> list[Transacao]:
     """Transações a partir de `desde` menos a tolerância do pareamento: a outra perna de uma
     transação da janela pode ser até `sync_pareamento_dias` anterior ao corte."""
-    stmt = select(Transacao).where(Transacao.usuario_id == usuario_id)
+    stmt = select(Transacao).where(Transacao.usuario_id == usuario_id, ativa(), realizada())
     if desde is not None:
         corte = datetime(desde.year, desde.month, desde.day)
         stmt = stmt.where(Transacao.date >= corte - timedelta(days=settings.sync_pareamento_dias))

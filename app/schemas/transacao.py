@@ -66,6 +66,7 @@ class TransacaoUpdate(BaseModel):
 
     eh_transferencia: bool | None = None
     revisada: bool | None = None
+    ignorada_usuario: bool | None = None
     # Categorias do Pluggy vão até 9 dígitos (ex.: 200300000) — 16 dá folga (igual ao model).
     categoria_override_id: str | None = Field(default=None, max_length=16)
     categoria_ajustada_usuario: bool | None = None
@@ -83,6 +84,13 @@ class TransacaoUpdate(BaseModel):
     # livre. `None` limpa o campo.
     descricao_usuario: str | None = Field(default=None, max_length=255)
     observacoes: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("ignorada_usuario")
+    @classmethod
+    def _ignorada_exige_booleano(cls, v: bool | None) -> bool:
+        if v is None:
+            raise ValueError("informe true ou false para ignorada_usuario")
+        return v
 
     @field_validator("descricao_usuario", "observacoes")
     @classmethod

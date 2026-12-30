@@ -92,6 +92,27 @@ def test_dashboard_exclui_transferencias_e_soma_saldo_bank(db, usuario):
     assert d.nao_revisadas == 4  # contagem é global (todas ainda não revisadas)
 
 
+def test_receita_pendente_nao_conta_e_ignorada_nao_altera_saldo(db, usuario):
+    bank, credit = _contas(db, usuario.id)
+    repo = TransacaoRepository(db, usuario.id)
+    pendente = _tx(repo, bank, "sal-pendente", 850_000)
+    repo.update(pendente, status="PENDING")
+    _tx(repo, bank, "sal-lancado", 850_000)
+    ignorada = _tx(repo, bank, "indevida", 100_000)
+    repo.update(ignorada, ignorada_usuario=True)
+    compra = _tx(repo, credit, "compra-pendente", -2_000)
+    repo.update(compra, status="PENDING")
+
+    d = montar_dashboard(db, usuario.id, *mes_corrente())
+    assert d.entradas_centavos == 850_000
+    assert d.saidas_centavos == 2_000
+    assert d.saldo_total_centavos == 100_000
+    assert ignorada.id not in [t.id for t in d.ultimas_transacoes]
+
+    _tx(repo, bank, "salario-legitimo-igual", 850_000)
+    assert montar_dashboard(db, usuario.id, *mes_corrente()).entradas_centavos == 1_700_000
+
+
 def test_dashboard_usa_valor_convertido_em_compra_internacional(db, usuario):
     """Compra internacional: soma o valor convertido em reais (`amountInAccountCurrency`), não o
     valor na moeda estrangeira. Ex.: Anthropic US$ 21,67 → R$ 117,88 na fatura."""

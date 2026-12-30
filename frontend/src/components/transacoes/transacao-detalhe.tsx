@@ -12,6 +12,7 @@ import { CampoCategoria } from "@/components/transacoes/campo-categoria"
 import { StatusBadge } from "@/components/transacoes/status-badge"
 import { Valor } from "@/components/common/valor"
 import { Button } from "@/components/ui/button"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import {
@@ -123,7 +124,11 @@ export function TransacaoDetalhe({
               <DrawerDescription className="sr-only">
                 {`${descricaoExibida(t) ?? "Transação"} · ${formatDateTime(t.date)}`}
               </DrawerDescription>
-              <StatusBadge estado={revisao} />
+              <StatusBadge
+                estado={revisao}
+                ignoradaUsuario={t.ignorada_usuario}
+                ausenteNaPluggy={t.ausente_na_pluggy}
+              />
             </DrawerHeader>
 
             <div className="space-y-5 px-4 pb-6">
@@ -157,7 +162,40 @@ export function TransacaoDetalhe({
 
               <TextosUsuario key={`texto-${t.id}`} transacao={t} />
 
+              {t.ausente_na_pluggy ? (
+                <Alert>
+                  <AlertTitle>Ausente na Pluggy</AlertTitle>
+                  <AlertDescription>
+                    Este lançamento pendente não foi mais devolvido pelo banco.
+                    Ele não entra nos totais; se reaparecer, será restaurado
+                    automaticamente.
+                  </AlertDescription>
+                </Alert>
+              ) : null}
+
               <div className="space-y-3 rounded-lg border p-3">
+                <div className="space-y-1">
+                  <label className="flex items-center justify-between gap-2 text-sm">
+                    Ignorar transação
+                    <Switch
+                      checked={t.ignorada_usuario}
+                      disabled={atualizar.isPending}
+                      onCheckedChange={(c) =>
+                        atualizar.mutate(
+                          { id: t.id, patch: { ignorada_usuario: c } },
+                          {
+                            onSuccess: () => onOpenChange(false),
+                            onError: (err) => toast.error(err.message),
+                          }
+                        )
+                      }
+                    />
+                  </label>
+                  <p className="text-xs text-muted-foreground">
+                    Exclui dos totais e da lista padrão. Você pode restaurar em
+                    Excluídas.
+                  </p>
+                </div>
                 <div className="space-y-1">
                   <label className="flex items-center justify-between gap-2 text-sm">
                     Transação revisada

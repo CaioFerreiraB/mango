@@ -113,6 +113,7 @@ def listar(
     tem_despesa_fixa: bool | None = Query(None),
     busca: str | None = Query(None, max_length=200),
     tem_divisao: bool | None = Query(None),
+    exibicao: Literal["ativas", "excluidas", "todas"] = Query("ativas"),
     order: Literal["date", "amount_centavos"] = Query("date"),
     descendente: bool = Query(True),
     limit: int = Query(50, ge=1, le=200),
@@ -146,6 +147,7 @@ def listar(
         or eh_transferencia is True
         or tipo == "CREDIT"
         or tem_divisao is False
+        or exibicao == "excluidas"
     )
     lancamentos = (
         None
@@ -178,6 +180,7 @@ def listar(
         tem_despesa_fixa=tem_despesa_fixa,
         busca=busca,
         tem_divisao=tem_divisao,
+        exibicao=exibicao,
         order=order,
         descendente=descendente,
         limit=limit,
@@ -213,6 +216,14 @@ def atualizar(
     if obj is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "transação não encontrada")
     dados = payload.model_dump(exclude_unset=True)
+    if dados.get("ignorada_usuario") and repo.tem_vinculo_financeiro(obj):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "desvincule a divisão, despesa fixa, provento ou transferência antes de ignorar",
+        )
+    if obj.ignorada_usuario or obj.ausente_na_pluggy or dados.get("ignorada_usuario"):
+        if dados.get("despesa_fixa_id") or dados.get("investimento_transacao_id"):
+            raise HTTPException(status.HTTP_409_CONFLICT, "restaure a transação antes de vincular")
     # Mexer no flag de transferência é decisão explícita do usuário → vira "manual" e o
     # pareamento automático do próximo sync não a sobrescreve (§4.4).
     if "eh_transferencia" in dados:

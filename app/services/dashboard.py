@@ -54,6 +54,7 @@ from app.services.gasto_usuario import (
 from app.services.orcamento_mensal import materializar_mes
 from app.services.periodo import SP, hoje_sp, limites_sp
 from app.services.revisao import expr_pendente_revisao
+from app.services.transacao_visibilidade import ativa
 
 _ULTIMAS = 10
 _FATURAS_ABERTAS = 5
@@ -114,7 +115,7 @@ def _ultimas_transacoes(db: Session, do_usuario) -> list[Transacao]:
     return list(
         db.scalars(
             select(Transacao)
-            .where(do_usuario)
+            .where(do_usuario, ativa())
             .order_by(Transacao.date.desc(), Transacao.id.desc())
             .limit(_ULTIMAS)
         ).all()
@@ -208,6 +209,7 @@ def resumo_faturas(
             Transacao.bill_id.in_(ids),
             Transacao.type == "DEBIT",
             Transacao.eh_transferencia.is_(False),
+            ativa(),
         )
         .group_by(Transacao.bill_id, cat_efetiva)
     ).all()
@@ -425,6 +427,7 @@ def _compras_por_cartao(
             Transacao.conta_id.in_(ids),
             Transacao.type == "DEBIT",
             Transacao.eh_transferencia.is_(False),
+            ativa(),
             Transacao.date >= ini_ano,
         )
     ):

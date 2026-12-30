@@ -28,6 +28,7 @@ import {
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
   SelectTrigger,
   SelectValue,
@@ -87,6 +88,9 @@ export function TransacoesPage() {
   // presente para baixo. Quem precisa do quadro completo desliga no popover.
   const [ocultarPagFatura, setOcultarPagFatura] = useState(true)
   const [ocultarFuturas, setOcultarFuturas] = useState(true)
+  const [exibicao, setExibicao] = useState<"ativas" | "excluidas" | "todas">(
+    "ativas"
+  )
   // "__todas__" · "__qualquer__" (com assinatura) · "__sem__" (sem) · id da assinatura.
   const [assinaturaFiltro, setAssinaturaFiltro] = useState(TODAS)
   // Divididas = transações vinculadas a uma divisão + parcelas de divisão sem transação sua.
@@ -150,6 +154,7 @@ export function TransacoesPage() {
       transf === "ocultar" ? false : transf === "so" ? true : undefined,
     ocultar_pagamento_fatura: ocultarPagFatura || undefined,
     ocultar_futuras: ocultarFuturas || undefined,
+    exibicao,
     assinatura_id: assinaturaId,
     tem_assinatura: temAssinatura,
     tem_divisao:
@@ -166,7 +171,8 @@ export function TransacoesPage() {
     (assinaturaFiltro !== TODAS ? 1 : 0) +
     (divisao !== "todas" ? 1 : 0) +
     (ocultarPagFatura ? 0 : 1) +
-    (ocultarFuturas ? 0 : 1)
+    (ocultarFuturas ? 0 : 1) +
+    (exibicao === "ativas" ? 0 : 1)
 
   const total = listagem.data?.total ?? 0
   const paginas = Math.max(1, Math.ceil(total / porPagina))
@@ -261,6 +267,35 @@ export function TransacoesPage() {
                     <SelectItem value={TODAS}>Entradas e saídas</SelectItem>
                     <SelectItem value="CREDIT">Só entradas</SelectItem>
                     <SelectItem value="DEBIT">Só saídas</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label>Exibição</Label>
+                <Select
+                  value={exibicao}
+                  onValueChange={(v) => {
+                    reset(setExibicao)(v as typeof exibicao)
+                    if (v === "excluidas") {
+                      setOcultarFuturas(false)
+                      setOcultarPagFatura(false)
+                      setSoNaoRevisadas(false)
+                    }
+                  }}
+                >
+                  <SelectTrigger
+                    size="sm"
+                    className="w-full"
+                    aria-label="Exibição"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      <SelectItem value="ativas">Ativas</SelectItem>
+                      <SelectItem value="excluidas">Excluídas</SelectItem>
+                      <SelectItem value="todas">Todas</SelectItem>
+                    </SelectGroup>
                   </SelectContent>
                 </Select>
               </div>

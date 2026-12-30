@@ -74,6 +74,7 @@ export type TransacaoFiltro = {
   tem_despesa_fixa?: boolean
   /** Divididas (vinculadas + lançamentos de divisão) / não divididas. */
   tem_divisao?: boolean
+  exibicao?: "ativas" | "excluidas" | "todas"
   busca?: string
   order?: "date" | "amount_centavos"
   descendente?: boolean
