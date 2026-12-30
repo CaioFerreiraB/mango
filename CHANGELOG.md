@@ -22,6 +22,8 @@ ainda está se assentando. Cada versão publicada tem uma imagem correspondente 
   perder o histórico local. Receitas lançadas permanecem visíveis e contadas uma única vez.
 - A sincronização consulta pendentes por ID e busca lançamentos criados recentemente mesmo com
   data retroativa, evitando que a janela incremental mantenha pendências antigas ou perca créditos.
+- Atualizada a dependência transitiva `cross-spawn` do frontend para corrigir vulnerabilidades
+  detectadas no portão de segurança do CI.
 
 ## [0.12.0] — 2026-11-26
 
