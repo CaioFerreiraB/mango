@@ -49,6 +49,7 @@ from app.services.gasto_usuario import (
 )
 from app.services.orcamento_mensal import materializar_mes
 from app.services.periodo import hoje_sp, limites_sp
+from app.services.transacao_visibilidade import ativa, realizada
 
 # Do maior para o menor: o primeiro que o percentual cruza é o alerta a exibir.
 _LIMIARES = (100, 90, 75, 50)
@@ -72,6 +73,8 @@ def _filtros_mes(usuario_id: int, ano: int, mes: int) -> tuple:
     ini, fim_excl = limites_sp(*_intervalo_mes(ano, mes))
     return (
         Transacao.usuario_id == usuario_id,
+        ativa(),
+        realizada(),
         Transacao.date >= ini,
         Transacao.date < fim_excl,
     )

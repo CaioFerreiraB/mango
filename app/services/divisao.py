@@ -35,6 +35,7 @@ from app.schemas.transacao import DivisaoDaTransacao, DivisaoLancamento
 from app.services import configuracao as configuracao_service
 from app.services import divisao_otimizacao
 from app.services.gasto_usuario import VALOR_EFETIVO, categoria_da_divisao
+from app.services.transacao_visibilidade import ativa, realizada
 
 # (usuario_id, valor_centavos, percentual_bp | None) — uma linha de `divisao_participante`.
 Linha = tuple[int, int, int | None]
@@ -220,6 +221,8 @@ def _transacao_vinculavel(db: Session, usuario_id: int, transacao_id: int) -> Tr
     tx = TransacaoRepository(db, usuario_id).get(transacao_id)
     if tx is None:
         raise NotFoundError("transação não encontrada")
+    if tx.ignorada_usuario or tx.ausente_na_pluggy:
+        raise ValidationError("restaure a transação antes de vincular")
     if tx.type != "DEBIT" or tx.eh_transferencia:
         raise ValidationError("só uma saída que não seja transferência pode ser dividida")
     return tx
@@ -365,6 +368,8 @@ def transacoes_candidatas(
             Transacao.usuario_id == usuario_id,
             Transacao.type == "DEBIT",
             Transacao.eh_transferencia.is_(False),
+            ativa(),
+            realizada(),
             Transacao.date >= data - _JANELA_CANDIDATAS,
             Transacao.date <= data + _JANELA_CANDIDATAS,
             Transacao.id.not_in(vinculadas),

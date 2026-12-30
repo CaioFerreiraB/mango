@@ -21,16 +21,30 @@ function estilo(estado: EstadoRevisao): { texto: string; tom: TomSelo } {
 export function StatusBadge({
   estado,
   className,
+  ignoradaUsuario = false,
+  ausenteNaPluggy = false,
 }: {
   estado: EstadoRevisao
   className?: string
+  ignoradaUsuario?: boolean
+  ausenteNaPluggy?: boolean
 }) {
-  const { texto, tom } = estilo(estado)
+  const { texto, tom } = ignoradaUsuario
+    ? { texto: "Ignorada por você", tom: "apagado" as const }
+    : ausenteNaPluggy
+      ? { texto: "Ausente na Pluggy", tom: "apagado" as const }
+      : estilo(estado)
   return (
     <Selo
       tom={tom}
       className={className}
-      title={estado === "ignorado" ? AJUDA_IGNORADA : undefined}
+      title={
+        ignoradaUsuario || ausenteNaPluggy
+          ? "Não entra nos totais nem na lista padrão."
+          : estado === "ignorado"
+            ? AJUDA_IGNORADA
+            : undefined
+      }
     >
       {texto}
     </Selo>

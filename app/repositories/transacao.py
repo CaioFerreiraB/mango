@@ -10,11 +10,13 @@ from app.models.transacao import Transacao
 from app.repositories.base import UserScopedRepository
 from app.services.categoria_resolucao import com_assinatura, expr_categoria_efetiva
 from app.services.revisao import expr_pendente_revisao
+from app.services.transacao_visibilidade import ativa
 
 # Campos do usuário — o re-sync NUNCA os sobrescreve (§4.5/§4.4).
 CAMPOS_USUARIO = (
     "eh_transferencia",
     "revisada",
+    "ignorada_usuario",
     "categoria_override_id",
     "categoria_ajustada_usuario",
     "descricao_usuario",
@@ -52,6 +54,25 @@ class TransacaoRepository(UserScopedRepository[Transacao]):
             self._scoped().where(Transacao.pluggy_transaction_id == pluggy_transaction_id)
         ).first()
 
+    def tem_vinculo_financeiro(self, obj: Transacao) -> bool:
+        return bool(
+            obj.despesa_fixa_id
+            or obj.investimento_transacao_id
+            or obj.contraparte_id
+            or self.db.scalar(
+                select(DivisaoDespesa.id).where(
+                    DivisaoDespesa.pago_por_usuario_id == self.usuario_id,
+                    DivisaoDespesa.transacao_id == obj.id,
+                )
+            )
+            or self.db.scalar(
+                select(Transacao.id).where(
+                    Transacao.usuario_id == self.usuario_id,
+                    Transacao.contraparte_id == obj.id,
+                )
+            )
+        )
+
     def listar_filtrado(
         self,
         *,
@@ -72,6 +93,7 @@ class TransacaoRepository(UserScopedRepository[Transacao]):
         tem_despesa_fixa: bool | None = None,
         busca: str | None = None,
         tem_divisao: bool | None = None,
+        exibicao: str = "ativas",
         order: str = "date",
         descendente: bool = True,
         limit: int = 50,
@@ -86,6 +108,10 @@ class TransacaoRepository(UserScopedRepository[Transacao]):
         posição certa — quem chama hidrata.
         """
         filtros = [self._scope() == self.usuario_id]
+        if exibicao == "ativas":
+            filtros.append(ativa())
+        elif exibicao == "excluidas":
+            filtros.append(or_(Transacao.ignorada_usuario, Transacao.ausente_na_pluggy))
         if antes_id is not None:
             filtros.append(Transacao.id < antes_id)
         if inicio is not None:

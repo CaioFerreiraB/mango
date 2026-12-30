@@ -2,6 +2,8 @@
 
 from datetime import UTC, date, datetime, time, timedelta
 
+import pytest
+from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from app.models.categoria import CATEGORIA_PAGAMENTO_FATURA, Categoria
@@ -9,6 +11,8 @@ from app.models.investimento import Investimento, InvestimentoTransacao
 from app.models.usuario import Usuario
 from app.repositories.assinatura import AssinaturaRepository
 from app.repositories.transacao import TransacaoRepository
+from app.routers.transacao import atualizar
+from app.schemas.transacao import TransacaoUpdate
 from app.services.periodo import SP, hoje_sp
 from tests.helpers import criar_conta
 
@@ -47,6 +51,52 @@ def test_filtro_por_assinatura(db: Session, usuario_a: Usuario, client_factory) 
     assert ids(f"assinatura_id={assinatura.id}") == {com.id}
     # assinatura_id específica tem precedência sobre tem_assinatura.
     assert ids(f"assinatura_id={assinatura.id}&tem_assinatura=false") == {com.id}
+
+
+def test_ignorar_restaurar_e_isolamento(
+    db: Session, usuario_a: Usuario, usuario_b: Usuario, client_factory
+) -> None:
+    conta = criar_conta(db, usuario_a.id, "acc-ignorar")
+    repo = TransacaoRepository(db, usuario_a.id)
+    tx = _criar_tx(repo, conta.id, "t-ignorar", type="CREDIT", amount_centavos=2990)
+    cliente = client_factory(usuario_a)
+
+    resposta = cliente.patch(f"/api/transacoes/{tx.id}", json={"ignorada_usuario": True})
+    assert resposta.status_code == 200
+    assert cliente.get("/api/transacoes").json()["total"] == 0
+    excluidas = cliente.get("/api/transacoes", params={"exibicao": "excluidas"}).json()
+    assert [t["id"] for t in excluidas["items"]] == [tx.id]
+    assert excluidas["items"][0]["ignorada_usuario"] is True
+    assert (
+        client_factory(usuario_b)
+        .patch(f"/api/transacoes/{tx.id}", json={"ignorada_usuario": False})
+        .status_code
+        == 404
+    )
+    resposta = cliente.patch(f"/api/transacoes/{tx.id}", json={"ignorada_usuario": False})
+    assert resposta.status_code == 200
+    assert cliente.get("/api/transacoes").json()["total"] == 1
+
+
+def test_ignorar_direto_respeita_vinculo_e_filtro(db: Session, usuario_a: Usuario) -> None:
+    conta = criar_conta(db, usuario_a.id, "acc-ignorar-direto")
+    repo = TransacaoRepository(db, usuario_a.id)
+    tx = _criar_tx(repo, conta.id, "t-ignorar-direto")
+    outra = _criar_tx(repo, conta.id, "t-outra")
+    repo.update(tx, contraparte_id=outra.id)
+
+    with pytest.raises(HTTPException) as erro:
+        atualizar(tx.id, TransacaoUpdate(ignorada_usuario=True), repo)
+    assert erro.value.status_code == 409
+    repo.update(tx, contraparte_id=None)
+
+    atualizar(tx.id, TransacaoUpdate(ignorada_usuario=True), repo)
+    assert repo.listar_filtrado()[1] == 1
+    assert [t.id for t in repo.listar_filtrado(exibicao="excluidas")[0]] == [tx.id]
+    atualizar(tx.id, TransacaoUpdate(ignorada_usuario=False), repo)
+    assert repo.listar_filtrado()[1] == 2
+    with pytest.raises(ValueError):
+        TransacaoUpdate(ignorada_usuario=None)
 
 
 def _criar_provento(db: Session, item_id: int, usuario_id: int, **over) -> InvestimentoTransacao:

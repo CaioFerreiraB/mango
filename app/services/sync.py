@@ -130,6 +130,15 @@ def _desde(item) -> date | None:
     )
 
 
+def _criadas_desde(item) -> datetime | None:
+    ultimo = item.ultimo_sync_em
+    if ultimo is None:
+        return None
+    if ultimo.tzinfo is None:
+        ultimo = ultimo.replace(tzinfo=UTC)
+    return ultimo.astimezone(UTC) - timedelta(days=3)
+
+
 # --- controle de concorrência / throttle ---------------------------------------------
 
 
@@ -188,8 +197,8 @@ def sincronizar_usuario(
     # client_id_cifrado/client_secret_cifrado retornam em claro na leitura (EncryptedStr).
     with PluggyClient(cred.client_id_cifrado, cred.client_secret_cifrado) as client:
         for item in itens:
-            if _throttled(item):
-                if item_id is not None and not forcar:
+            if _throttled(item) and not forcar:
+                if item_id is not None:
                     raise RateLimitError(
                         "aguarde um instante antes de atualizar esta conexão novamente"
                     )
@@ -316,7 +325,18 @@ def _sincronizar_item(
                 bill_map[bill["id"]] = fatura.id
                 _recriar_encargos(db, fatura.id, bill.get("financeCharges") or [])
 
-        _upsert_transacoes(db, conta, tx_repo, client, desde, categorias_validas, bill_map, resumo)
+        _upsert_transacoes(
+            db,
+            conta,
+            tx_repo,
+            client,
+            desde,
+            _criadas_desde(item),
+            item_data.get("status") == "UPDATED",
+            categorias_validas,
+            bill_map,
+            resumo,
+        )
         db.commit()
 
     _upsert_investimentos(db, usuario_id, item, client, resumo)
@@ -430,16 +450,34 @@ def _upsert_transacoes(
     tx_repo: TransacaoRepository,
     client: PluggyClient,
     desde: date | None,
+    criadas_desde: datetime | None,
+    revalidar: bool,
     categorias_validas: set[str],
     bill_map: dict[str, int],
     resumo: ResumoSync,
 ) -> None:
-    existentes = set(
-        db.scalars(
-            select(Transacao.pluggy_transaction_id).where(Transacao.conta_id == conta.id)
-        ).all()
-    )
-    for tx in client.transacoes(conta.pluggy_account_id, desde=desde):
+    locais = list(db.scalars(select(Transacao).where(Transacao.conta_id == conta.id)).all())
+    existentes = {t.pluggy_transaction_id for t in locais}
+    pendentes = [t for t in locais if conta.type == "BANK" and t.status == "PENDING"]
+    recebidas = {t["id"]: t for t in client.transacoes(conta.pluggy_account_id, desde=desde)}
+    if criadas_desde is not None:
+        recebidas.update(
+            {t["id"]: t for t in client.transacoes_criadas(conta.pluggy_account_id, criadas_desde)}
+        )
+    presentes = set(recebidas)
+    if revalidar:
+        for pos in range(0, len(pendentes), 500):
+            lote = pendentes[pos : pos + 500]
+            ids_lote = {t.pluggy_transaction_id for t in lote}
+            encontrados = client.transacoes_ids(conta.pluggy_account_id, list(ids_lote))
+            for tx in encontrados:
+                if tx.get("id") not in ids_lote:
+                    raise ValueError("Pluggy devolveu transação fora dos IDs solicitados")
+                recebidas[tx["id"]] = tx
+                presentes.add(tx["id"])
+    for tx in recebidas.values():
+        if tx.get("accountId", conta.pluggy_account_id) != conta.pluggy_account_id:
+            raise ValueError("Pluggy devolveu transação de outra conta")
         tipo = _coerce(tx.get("type"), TRANSACAO_TYPE)
         valor = reais_para_centavos(tx.get("amount"))
         quando = _parse_dt(tx.get("date"))
@@ -481,6 +519,7 @@ def _upsert_transacoes(
             payee_mcc=ccm.get("payeeMCC"),
             pluggy_criado_em=_parse_dt(tx.get("createdAt")),
             pluggy_atualizado_em=_parse_dt(tx.get("updatedAt")),
+            ausente_na_pluggy=False,
         )
         # Reobter para o id (o upsert já fez commit/refresh internamente).
         obj = tx_repo.get_by_pluggy_id(tx["id"])
@@ -489,6 +528,13 @@ def _upsert_transacoes(
         resumo.transacoes += 1
         if nova:
             resumo.transacoes_novas += 1
+
+    if revalidar:
+        for antiga in pendentes:
+            if antiga.pluggy_transaction_id not in presentes and not tx_repo.tem_vinculo_financeiro(
+                antiga
+            ):
+                tx_repo.update(antiga, ausente_na_pluggy=True)
 
 
 # --- investimentos (§4.9) -------------------------------------------------------------

@@ -26,6 +26,7 @@ from app.models.divisao import DivisaoDespesa, DivisaoParticipante
 from app.models.transacao import Transacao, TransacaoPagamento
 from app.services.categoria_arvore import subarvores as montar_subarvores
 from app.services.categoria_resolucao import com_assinatura, expr_categoria_efetiva
+from app.services.transacao_visibilidade import ativa, realizada
 
 # Valor efetivo em reais = valor na moeda da conta (compra internacional), senão o `amount` cru.
 VALOR_EFETIVO = func.coalesce(
@@ -242,7 +243,7 @@ def _select_transacoes(usuario_id: int, renda: set[str], visao: Visao):
         com_divisao(com_assinatura(stmt, usuario_id))
         .join(Conta, Conta.id == Transacao.conta_id)
         .outerjoin(TransacaoPagamento, TransacaoPagamento.transacao_id == Transacao.id)
-        .where(Transacao.usuario_id == usuario_id, *filtros)
+        .where(Transacao.usuario_id == usuario_id, ativa(), realizada(), *filtros)
     )
 
 

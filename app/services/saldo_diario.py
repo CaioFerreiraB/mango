@@ -94,6 +94,8 @@ def series(db: Session, usuario_id: int, dias: int = 30) -> list[ContaSaldoSerie
         .join(Conta, Conta.id == Transacao.conta_id)
         .where(
             Transacao.usuario_id == usuario_id,
+            Transacao.status == "POSTED",
+            Transacao.ausente_na_pluggy.is_(False),
             Conta.type == "BANK",
             Transacao.date >= ini_utc,
             Transacao.date < fim_utc,
