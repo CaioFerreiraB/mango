@@ -10,6 +10,8 @@ ainda está se assentando. Cada versão publicada tem uma imagem correspondente 
 
 ## [Não publicado]
 
+## [0.13.0] — 2026-12-29
+
 ### Adicionado
 
 - Transações importadas podem ser ignoradas e restauradas pelo detalhe, API e MCP; a lista permite
@@ -505,7 +507,8 @@ Primeira versão publicada. Imagem única servindo API e interface, instalável 
 - Os endpoints de autenticação ainda não têm rate-limiting nem lockout. Ver **Problemas conhecidos**
   em [ROADMAP.md](ROADMAP.md) antes de expor a instância à internet aberta.
 
-[Não publicado]: https://github.com/CaioFerreiraB/mango/compare/v0.12.0...HEAD
+[Não publicado]: https://github.com/CaioFerreiraB/mango/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/CaioFerreiraB/mango/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/CaioFerreiraB/mango/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/CaioFerreiraB/mango/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/CaioFerreiraB/mango/compare/v0.9.0...v0.10.0
