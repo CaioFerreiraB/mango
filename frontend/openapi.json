@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "mango",
-    "version": "0.11.0"
+    "version": "0.12.0"
   },
   "paths": {
     "/health": {
@@ -4182,6 +4182,21 @@
                 }
               ],
               "title": "Tem Divisao"
+            }
+          },
+          {
+            "name": "exibicao",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "ativas",
+                "excluidas",
+                "todas"
+              ],
+              "type": "string",
+              "default": "ativas",
+              "title": "Exibicao"
             }
           },
           {
@@ -16308,6 +16323,14 @@
             "type": "boolean",
             "title": "Revisada"
           },
+          "ignorada_usuario": {
+            "type": "boolean",
+            "title": "Ignorada Usuario"
+          },
+          "ausente_na_pluggy": {
+            "type": "boolean",
+            "title": "Ausente Na Pluggy"
+          },
           "descricao_usuario": {
             "anyOf": [
               {
@@ -16500,6 +16523,8 @@
           "categoria_ajustada_usuario",
           "eh_transferencia",
           "revisada",
+          "ignorada_usuario",
+          "ausente_na_pluggy",
           "nao_e_assinatura",
           "usuario_id",
           "criado_em",
@@ -17497,6 +17522,14 @@
             "type": "boolean",
             "title": "Revisada"
           },
+          "ignorada_usuario": {
+            "type": "boolean",
+            "title": "Ignorada Usuario"
+          },
+          "ausente_na_pluggy": {
+            "type": "boolean",
+            "title": "Ausente Na Pluggy"
+          },
           "descricao_usuario": {
             "anyOf": [
               {
@@ -17685,6 +17718,8 @@
           "categoria_ajustada_usuario",
           "eh_transferencia",
           "revisada",
+          "ignorada_usuario",
+          "ausente_na_pluggy",
           "nao_e_assinatura",
           "usuario_id",
           "criado_em",
@@ -17716,6 +17751,17 @@
               }
             ],
             "title": "Revisada"
+          },
+          "ignorada_usuario": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ignorada Usuario"
           },
           "categoria_override_id": {
             "anyOf": [

@@ -183,13 +183,16 @@ export function TransacoesTabela({
       c.marketing_name ?? c.nome ?? c.pluggy_account_id,
     ])
   )
+  const contasBancarias = new Set(
+    (contas.data ?? []).filter((c) => c.type === "BANK").map((c) => c.id)
+  )
   const mapaCategorias = useMapaCategorias()
   const iconeCategoria = useIconeCategoria()
   const perfil = usePerfil() // corte da revisão (§4.3) — decide o estado do StatusBadge
   // Descrição · Valor · Data · Conta · Categoria · Status. Descrição nasce sem largura (0 = fica
   // com o que sobra) para a tabela caber no contêiner — px fixos em todas somavam mais que um
   // diálogo e abriam rolagem horizontal. Arrastar a alça fixa a largura medida.
-  const { larguras, iniciar } = useLarguras([0, 120, 100, 160, 180, 120])
+  const { larguras, iniciar } = useLarguras([0, 120, 100, 160, 180, 160])
   // `abrirId` (busca global → `/transacoes?id=`) só semeia: fechar o drawer não reabre.
   const [selecionadaId, setSelecionadaId] = useState<number | null>(
     abrirId ?? null
@@ -342,7 +345,14 @@ export function TransacoesTabela({
               const catNome = catId ? mapaCategorias.get(catId) : undefined
               const IconeCat = iconeCategoria(catId)
               const titulo = descricaoExibida(t)
-              const subtitulo = subtituloTransacao(t)
+              const subtitulo = [
+                subtituloTransacao(t),
+                t.status === "PENDING" && contasBancarias.has(t.conta_id)
+                  ? "Em processamento"
+                  : null,
+              ]
+                .filter(Boolean)
+                .join(" · ")
               return (
                 <TableRow
                   key={`t-${t.id}`}
@@ -462,6 +472,8 @@ export function TransacoesTabela({
                   )}
                   <TableCell className="text-right">
                     <StatusBadge
+                      ignoradaUsuario={t.ignorada_usuario}
+                      ausenteNaPluggy={t.ausente_na_pluggy}
                       estado={estadoRevisao(
                         t.revisada,
                         t.date,
@@ -538,7 +550,14 @@ export function TransacoesTabela({
           const catId = t.categoria_efetiva_id
           const IconeCat = iconeCategoria(catId)
           const titulo = descricaoExibida(t)
-          const subtitulo = subtituloTransacao(t)
+          const subtitulo = [
+            subtituloTransacao(t),
+            t.status === "PENDING" && contasBancarias.has(t.conta_id)
+              ? "Em processamento"
+              : null,
+          ]
+            .filter(Boolean)
+            .join(" · ")
           return (
             <li key={`t-${t.id}`}>
               <button
@@ -574,6 +593,8 @@ export function TransacoesTabela({
                     </p>
                   ) : null}
                   <StatusBadge
+                    ignoradaUsuario={t.ignorada_usuario}
+                    ausenteNaPluggy={t.ausente_na_pluggy}
                     className="mt-1 px-1.5 py-0 text-[10px]"
                     estado={estadoRevisao(
                       t.revisada,

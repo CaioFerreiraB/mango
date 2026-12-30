@@ -85,6 +85,8 @@ class Transacao(UserOwnedMixin, TimestampMixin, Base):
     # Flags do usuário (§4.3/§4.4).
     eh_transferencia: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     revisada: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    ignorada_usuario: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    ausente_na_pluggy: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     # Texto do usuário (§4.5): `description` é do Pluggy e reescrito a cada sync, então a descrição
     # própria e as observações moram em colunas separadas (protegidas por CAMPOS_USUARIO).
     descricao_usuario: Mapped[str | None] = mapped_column(String(255))

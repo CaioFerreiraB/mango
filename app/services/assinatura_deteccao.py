@@ -25,6 +25,7 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.models.transacao import Transacao
 from app.repositories.assinatura import AssinaturaRepository
+from app.services.transacao_visibilidade import ativa
 
 # (dias_min, dias_max, periodicidade) — gap mediano entre ocorrências → periodicidade.
 _BUCKETS = (
@@ -156,6 +157,7 @@ def candidatos_novos(db: Session, usuario_id: int) -> list[Candidato]:
             Transacao.type == "DEBIT",
             Transacao.eh_transferencia.is_(False),
             Transacao.nao_e_assinatura.is_(False),
+            ativa(),
         )
     ).all()
     entradas = [

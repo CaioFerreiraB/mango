@@ -133,6 +133,7 @@ async def listar_transacoes(
     tem_assinatura: bool | None = None,
     ocultar_pagamento_fatura: bool = True,
     ocultar_futuras: Annotated[bool, Field(description="Esconde parcelas futuras")] = True,
+    exibicao: Literal["ativas", "excluidas", "todas"] = "ativas",
     busca: Annotated[str | None, Field(max_length=200)] = None,
     ordenar_por: Literal["data", "valor"] = "data",
     descendente: bool = True,
@@ -158,6 +159,7 @@ async def listar_transacoes(
         "tem_assinatura": tem_assinatura,
         "ocultar_pagamento_fatura": ocultar_pagamento_fatura,
         "ocultar_futuras": ocultar_futuras,
+        "exibicao": exibicao,
         "busca": busca,
         "order": "amount_centavos" if ordenar_por == "valor" else "date",
         "descendente": descendente,
@@ -213,6 +215,8 @@ async def obter_transacao(ctx: Context, transacao_id: int) -> CallToolResult:
         ("Assinatura", t.get("assinatura_id")),
         ("Observações", t.get("observacoes")),
         ("Status no banco", "pendente" if t.get("status") == "PENDING" else "lançada"),
+        ("Ignorada por você", "sim" if t.get("ignorada_usuario") else "não"),
+        ("Ausente na Pluggy", "sim" if t.get("ausente_na_pluggy") else "não"),
     ]
     md = juntar(f"## Transação #{t['id']}", "\n".join(f"- **{k}:** {v or '—'}" for k, v in campos))
     return ok(md, t)
@@ -236,6 +240,10 @@ async def atualizar_transacoes(
         bool | None, Field(description="True tira a transação da detecção de assinaturas")
     ] = None,
     eh_transferencia: bool | None = None,
+    ignorada_usuario: Annotated[
+        bool | None,
+        Field(description="Ignora ou restaura a transação nos totais e na lista padrão"),
+    ] = None,
     descricao: Annotated[
         str | None, Field(max_length=255, description="Descrição própria; '' apaga")
     ] = None,
@@ -260,6 +268,7 @@ async def atualizar_transacoes(
             "revisada": revisada,
             "nao_e_assinatura": nao_e_assinatura,
             "eh_transferencia": eh_transferencia,
+            "ignorada_usuario": ignorada_usuario,
             "descricao_usuario": descricao,
             "observacoes": observacoes,
         }.items()

@@ -10,6 +10,23 @@ ainda está se assentando. Cada versão publicada tem uma imagem correspondente 
 
 ## [Não publicado]
 
+## [0.13.0] — 2026-12-29
+
+### Adicionado
+
+- Transações importadas podem ser ignoradas e restauradas pelo detalhe, API e MCP; a lista permite
+  consultar as excluídas. A escolha persiste nas próximas sincronizações.
+
+### Corrigido
+
+- Lançamentos `PENDING` de contas bancárias deixam de contar como receita ou despesa realizada.
+  Quando um pendente desaparece da Pluggy após consulta completa, ele sai da lista padrão sem
+  perder o histórico local. Receitas lançadas permanecem visíveis e contadas uma única vez.
+- A sincronização consulta pendentes por ID e busca lançamentos criados recentemente mesmo com
+  data retroativa, evitando que a janela incremental mantenha pendências antigas ou perca créditos.
+- Atualizada a dependência transitiva `cross-spawn` do frontend para corrigir vulnerabilidades
+  detectadas no portão de segurança do CI.
+
 ## [0.12.0] — 2026-11-26
 
 ### Adicionado
@@ -490,7 +507,8 @@ Primeira versão publicada. Imagem única servindo API e interface, instalável 
 - Os endpoints de autenticação ainda não têm rate-limiting nem lockout. Ver **Problemas conhecidos**
   em [ROADMAP.md](ROADMAP.md) antes de expor a instância à internet aberta.
 
-[Não publicado]: https://github.com/CaioFerreiraB/mango/compare/v0.12.0...HEAD
+[Não publicado]: https://github.com/CaioFerreiraB/mango/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/CaioFerreiraB/mango/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/CaioFerreiraB/mango/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/CaioFerreiraB/mango/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/CaioFerreiraB/mango/compare/v0.9.0...v0.10.0

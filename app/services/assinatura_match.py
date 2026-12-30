@@ -17,6 +17,7 @@ from app.models.assinatura import Assinatura
 from app.models.transacao import Transacao
 from app.repositories.transacao import TransacaoRepository
 from app.services.assinatura_deteccao import normalizar_nome
+from app.services.transacao_visibilidade import ativa
 
 
 def aplicar_match_assinaturas(db: Session, usuario_id: int, *, desde: date | None = None) -> None:
@@ -45,7 +46,7 @@ def revincular_assinatura(db: Session, usuario_id: int, assinatura: Assinatura) 
         return 0
     repo = TransacaoRepository(db, usuario_id)
     total = 0
-    for t in repo.list():
+    for t in db.scalars(select(Transacao).where(Transacao.usuario_id == usuario_id, ativa())):
         if t.assinatura_id == assinatura.id:
             continue
         if normalizar_nome(t.merchant_nome or t.description) in alvos:
@@ -69,7 +70,7 @@ def _mapa_aliases(db: Session, usuario_id: int) -> dict[str, int]:
 
 def _transacoes_sem_assinatura(db: Session, usuario_id: int, desde: date | None) -> list[Transacao]:
     stmt = select(Transacao).where(
-        Transacao.usuario_id == usuario_id, Transacao.assinatura_id.is_(None)
+        Transacao.usuario_id == usuario_id, Transacao.assinatura_id.is_(None), ativa()
     )
     if desde is not None:
         stmt = stmt.where(Transacao.date >= datetime(desde.year, desde.month, desde.day))
